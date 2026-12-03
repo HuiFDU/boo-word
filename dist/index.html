@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171625">
+  <meta name="color-scheme" content="dark">
+  <title>Boo Word · The Three Lost Lights</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./questions.js"></script>
+  <script defer src="./audio.js"></script>
+  <script defer src="./companions.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to game</a>
+  <header class="masthead">
+    <div class="wrap bar">
+      <a class="brand" href="#library" id="brand"><span class="brand-mark" aria-hidden="true">B</span>Boo Word</a>
+      <nav aria-label="Main navigation">
+        <button type="button" id="library-nav">Story map</button>
+        <button type="button" id="book-nav">Mistake book <span id="book-count">0</span></button>
+        <button type="button" id="pet-nav">Companions</button>
+        <button type="button" id="sound-toggle" aria-pressed="true" aria-label="Sound">Sound on</button>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap" tabindex="-1">
+    <noscript><h1>Boo Word</h1><p>Enable JavaScript to open the library and play.</p></noscript>
+  </main>
+  <p class="wrap" id="storage-note" role="status"></p>
+  <dialog id="sound-welcome" aria-labelledby="welcome-title" aria-describedby="welcome-desc">
+    <img class="welcome-boo" src="./assets/ghost.webp" alt="" width="72" height="66">
+    <p class="eyebrow">Star Tower Castle</p>
+    <h2 id="welcome-title">Play with sound?</h2>
+    <p id="welcome-desc">Hear Boo’s song as you explore, with little sounds for each answer.</p>
+    <div class="actions">
+      <button type="button" class="primary" id="start-audible" autofocus>Start with sound</button>
+      <button type="button" class="secondary" id="start-muted">Start muted</button>
+    </div>
+  </dialog>
+  <footer class="wrap footer"><span>Boo Word</span><span>Star Tower Castle</span></footer>
+</body>
+</html>
+

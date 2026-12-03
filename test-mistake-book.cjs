@@ -1,0 +1,74 @@
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const {pathToFileURL}=require('node:url');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'BooWord-qa-'));
+const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
+(async()=>{
+  let ws;
+  try{
+    const ports=path.join(profile,'DevToolsActivePort');
+    for(let i=0;i<150&&!fs.existsSync(ports);i++)await sleep(150);
+    const port=fs.readFileSync(ports,'utf8').split(/\r?\n/)[0];
+    const tabs=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+    ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+    await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});
+    let counter=0;const waiting=new Map(),exceptions=[];
+    ws.onmessage=({data})=>{const p=JSON.parse(data);if(p.method==='Runtime.exceptionThrown')exceptions.push(p.params.exceptionDetails.text+' '+(p.params.exceptionDetails.exception?.description||''));if(waiting.has(p.id)){const [r,j]=waiting.get(p.id);waiting.delete(p.id);p.error?j(new Error(p.error.message)):r(p.result)}};
+    const send=(method,params={})=>new Promise((r,j)=>{const id=++counter;waiting.set(id,[r,j]);ws.send(JSON.stringify({id,method,params}));});
+    const ev=async expression=>{const x=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(x.exceptionDetails)throw new Error(x.exceptionDetails.exception?.description||x.exceptionDetails.text);return x.result.value;};
+    const until=async expression=>{for(let i=0;i<100;i++){try{if(await ev(expression))return;}catch{} await sleep(60);}throw new Error('Timeout '+expression);};
+    const click=sel=>ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+'); if(!e||e.disabled)throw Error("not clickable: "+'+JSON.stringify(sel)+');e.click();return true})()');
+    const button=(label)=>ev('(()=>{const e=[...document.querySelectorAll("button")].find(b=>(b.classList.contains("choice")?b.lastElementChild.textContent.trim():b.textContent.trim().replace(/→$/, "").trim())==='+JSON.stringify(label)+');if(!e||e.disabled)throw Error("button unavailable: "+'+JSON.stringify(label)+');e.click();return true})()');
+    const start=async()=>{await until('!!document.querySelector(".station-button")');await ev('document.querySelector("#start-muted")?.click();true');};
+    const reload=async()=>{await send('Page.reload');await sleep(350);await start()};
+    await send('Page.enable');await send('Runtime.enable');await send('Page.navigate',{url:pathToFileURL(path.resolve('dist/index.html')).href});await start();
+    await click('.station-button');await button('Start puzzles');
+    await click('.choice');const first=await ev('document.querySelector("#feedback-explanation")?.textContent');
+    assert.match(first,/Listen closely/);assert.doesNotMatch(first,/spoon/i);
+    await button('Try again');
+    assert.equal(await ev('document.querySelectorAll(".choice[data-result=tried]:disabled").length'),1);
+    assert.deepEqual(await ev('JSON.parse(localStorage.getItem("boo-word.v1.mistakes"))'),['letters-1']);
+    await click('#book-nav');assert.equal(await ev('document.querySelectorAll(".saved-row").length'),1);
+    console.log('PASS: campaign wrong -> safe hint -> retry strike-through -> one saved source');
+    await ev('localStorage.setItem("boo-word.v1.mistakes",JSON.stringify([...BOO_PRACTICE_PAIRS.map(p=>p.sourceId),"fresh-letters-1","letters-2"])); localStorage.setItem("boo-word.v3.mastered","[\\"letters-1\\"]"); localStorage.setItem("boo-word.v4.fresh","garbage"); true');
+    await reload();await click('#book-nav');
+    assert.equal(await ev('document.querySelectorAll(".saved-row").length'),7);
+    assert.match(await ev('document.querySelector(".saved-row").textContent'),/Earlier ★/);
+    const snapshot=()=>ev('JSON.stringify(Object.entries(localStorage).filter(([k])=>!k.endsWith(".mistakes")&&!k.endsWith(".mastered")&&!k.endsWith(".fresh")))');
+    const before=await snapshot();
+    await click('.saved-list > li:first-child .saved-row');
+    await button('ow');
+    assert.match(await ev('document.querySelector("#feedback-explanation").textContent'),/long \/uː\//);
+    assert.doesNotMatch(await ev('document.querySelector("#feedback-explanation").textContent'),/broom/i);
+    await button('Try again');
+    assert.equal(await ev('document.querySelectorAll(".choice[data-result=tried]:disabled").length'),1);
+    await button('oo');await button('Finish');await button('Back to mistake book');
+    assert.equal(await ev('JSON.parse(localStorage.getItem("boo-word.v4.fresh") === "garbage" ? "[]" : localStorage.getItem("boo-word.v4.fresh") || "[]").length'),0);
+    assert.equal(await ev('document.querySelectorAll(".saved-row").length'),7);
+    assert.match(await ev('document.querySelector(".saved-row").textContent'),/Earlier ★/);
+    console.log('PASS: fresh miss gives a clue, retries without inflating mastery, and does not duplicate the card');
+    for(let i=0;i<6;i++){
+      await click('.saved-list > li:nth-child('+(i+1)+') .saved-row');
+      const auth=await ev('(()=>{const p=BOO_PRACTICE_PAIRS['+i+'];return {option:p.options[p.answer],id:p.sourceId,story:p.storyTag,type:p.type};})()');
+      assert.equal(await ev('document.querySelector(".story-tag")?.textContent'),auth.story);
+      if(auth.type==='reading')assert.match(await ev('document.querySelector(".book-page-head").textContent'),/A fresh letter/);
+      await button(auth.option);
+      assert.match(await ev('document.querySelector(".right-feedback")?.textContent'),/Fresh practice mastered/);
+      await button('Finish');await button('Back to mistake book');
+    }
+    assert.equal(await ev('document.querySelectorAll(".saved-row[data-mastered=true]").length'),6);
+    assert.equal(await snapshot(),before,'review does not write campaign/sound/companion data');
+    const unpaired=await ev('(()=>{const q=BOO_QUESTIONS.find(p=>p.id==="letters-2");return {opt:q.options[q.answer],story:q.storyTag};})()');
+    await click('.saved-list > li:nth-child(7) .saved-row');
+    assert.equal(await ev('document.querySelector(".story-tag")?.textContent'),unpaired.story);
+    await button(unpaired.opt);
+    assert.match(await ev('document.querySelector(".right-feedback")?.textContent'),/Mastered!/);
+    await reload();await click('#book-nav');
+    assert.equal(await ev('document.querySelectorAll(".saved-row[data-mastered=true]").length'),7);
+    assert.equal(await ev('JSON.parse(localStorage.getItem("boo-word.v4.fresh")).length'),6);
+    assert.deepEqual(exceptions,[],'no browser exceptions');
+    console.log('PASS: 6 new items across 3 question types; legacy/unpaired, dedup, broken state recovery, reload mastery and unchanged campaign');
+  }finally{ws?.close();chrome.kill();}
+})().catch(e=>{console.error(e.stack);process.exitCode=1;});
+
