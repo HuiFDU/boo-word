@@ -27,6 +27,33 @@ for(const f of ['scene.webp','ghost.webp','notebook.webp','lumi.webp','letter-lo
   const b=fs.readFileSync(path.join(root,'assets',f));
   assert.ok(b.length>1000 && b.toString('ascii',0,4)==='RIFF' && b.toString('ascii',8,12)==='WEBP',f);
 }
+// ---- Opening pixel animation: drawn in code, no video or network, played before the sound choice ----
+{
+  new vm.Script(read('prologue.js'));
+  const pro=read('prologue.js');
+  assert.ok(!/https?:\/\/|\.mp4|\.webm|fetch\(|new Image|\.webp/.test(pro),'prologue uses no external or file assets');
+  assert.ok(html.includes('id="prologue"')&&html.includes('<canvas')&&html.includes('id="skip-prologue"'),'prologue dialog wired');
+  assert.ok(html.indexOf('prologue.js')<html.indexOf('app.js'),'load prologue before app');
+  assert.ok(/image-rendering:\s*pixelated/.test(read('style.css')),'prologue scales as pixels');
+  const a=read('app.js');
+  assert.ok(a.includes('playPrologue(openWithMusic)'),'sound choice waits for the prologue');
+}
+// ---- Pre-answer gloss for campaign cards: shown before answering, so it must not give the answer away ----
+{
+  const escH=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const has=(text,needle)=>new RegExp('(^|[^A-Za-z])'+escH(needle)+'([^A-Za-z]|$)','i').test(text);
+  for(const q of qs){
+    if(!q.gloss) continue;
+    assert.ok(typeof q.hintGloss==='string'&&q.hintGloss.trim(),'pre-answer gloss exists: '+q.id);
+    assert.ok(!has(q.hintGloss,q.options[q.answer]),'no answer leak in hintGloss: '+q.id);
+    if(q.word) assert.ok(!has(q.hintGloss,q.word),'no word leak in hintGloss: '+q.id);
+    if(q.evidence) assert.ok(!q.hintGloss.includes(q.evidence),'hintGloss does not quote evidence: '+q.id);
+    if(q.type==='letters') assert.ok(!/[a-z]-[a-z]-[a-z]/i.test(q.hintGloss),'hintGloss does not spell the word: '+q.id);
+  }
+  const appSrc=read('app.js');
+  assert.ok(appSrc.includes('q.hintGloss || q.gloss'),'quiz shows the pre-answer gloss first');
+  assert.ok(/right && q\.hintGloss/.test(appSrc),'full gloss only after a right answer');
+}
 // ---- Fresh practice pairs ----
 const pairs=ctx.window.BOO_PRACTICE_PAIRS;
 assert.ok(Array.isArray(pairs)&&pairs.length>=3,'authored practice pairs exist');

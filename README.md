@@ -52,3 +52,9 @@ The game baseline was built with Codex and ChatGPT. Kiro CLI produced the Mistak
 
 The optional browser regression test uses Windows Chrome and Node.js 22 or later: node test-mistake-book.cjs. The game itself has no Node.js dependency.
 
+
+## Playtest and Kiro Crew update
+
+On a desktop in Chrome or Edge, open `dist/index.html`, or [play the hosted game](https://huifdu.github.io/boo-word/dist/). No sign-in or install is required. Use the map to visit Santa's workshop, the Magic Castle, and the Star Tower. Try a wrong answer to see Boo's hint, then retry and revisit the Mistake Book for a new question that practices the same skill.
+
+After the Kiro CLI spec-driven implementation, Kiro Crew was used for a browser playtest and follow-up changes: a skippable pixel-art opening drawn in code, and clearer hints and Chinese vocabulary support layered into the existing question flow. The playtest exercised a wrong answer and retry, fresh practice and reload persistence, all 18 campaign questions, and the final Tower Door. The original game and artwork predate this Kiro pass and were made with Codex and ChatGPT ImageGen.

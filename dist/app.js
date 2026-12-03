@@ -483,6 +483,9 @@
     copy.append(element("p", "map-story", description));
     if (byId.size && next >= 0) copy.append(element("p", "map-story", "Boo keeps your tricky cards. Lumi and your animal friends light your way."));
     copy.append(lampCount());
+    if (document.querySelector("#prologue canvas")) {
+      copy.append(button("▶ Watch the intro", "text-btn intro-replay", () => playPrologue()));
+    }
     const badges = element("div", "map-badges");
     const friend = companions?.badge();
     if (friend) badges.append(friend);
@@ -704,6 +707,21 @@
     return h1;
   }
 
+  // 句子空格先按最长选项定宽：悬停预览或填入答案时句子不再换行，按钮不会在鼠标下跳走
+  function lockSlotWidth(q) {
+    const slot = main.querySelector(".prompt-heading .sentence-slot");
+    if (!slot || q.type !== "sentence") return;
+    const shown = slot.textContent;
+    slot.style.minWidth = "";
+    let widest = 0;
+    for (const option of ["___", ...q.options]) {
+      slot.textContent = option;
+      widest = Math.max(widest, slot.offsetWidth);
+    }
+    slot.textContent = shown;
+    if (widest > 0) slot.style.minWidth = (widest + 1) + "px";
+  }
+
   function refreshClueHighlights() {
     const q = current();
     const panel = main.querySelector(".panel");
@@ -719,6 +737,7 @@
         }
       }
       oldH1.replaceWith(nextH1);
+      lockSlotWidth(q);
     }
     if (q.passage) {
       const passageNode = panel.querySelector(".passage");
@@ -846,7 +865,8 @@
 
     if (q.gloss) {
       const details = element("details", "gloss-details");
-      const gloss = element("p", "quiet lines", q.gloss);
+      // 答对前只给不含答案的点拨；完整点拨（含答案词）答对后再换上
+      const gloss = element("p", "quiet lines gloss-text", q.hintGloss || q.gloss);
       gloss.lang = "zh";
       details.append(element("summary", "", "Chinese gloss · 中文点拨"), gloss);
       panel.append(details);
@@ -897,6 +917,9 @@
     panel.append(choices);
 
     show("quiz", q.chapter, bar, roomSpread(q.chapter, panel, true));
+    lockSlotWidth(q);
+    // 字体晚到时宽度会变，等字体就绪再量一次（只在仍是这道题时）
+    document.fonts?.ready?.then(() => { if (view === "quiz" && session && current() === q) lockSlotWidth(q); });
     if (q.passage) focusOn(panel.querySelector(".passage"));
     else headingFocus();
   }
@@ -1003,6 +1026,10 @@
     }
     if (right || session.clueRevealed) {
       refreshClueHighlights();
+    }
+    if (right && q.hintGloss) {
+      const glossText = panel?.querySelector(".gloss-text");
+      if (glossText) glossText.textContent = q.gloss;
     }
 
     main.querySelector(".streak-pill")?.replaceWith(streakMeter());
@@ -1457,7 +1484,49 @@
     }
   });
 
+  // 开头像素动画：第一次打开时先播一遍，看完或跳过后才进入声音选择
+  const prologue = document.querySelector("#prologue");
+  const prologueCanvas = prologue?.querySelector("canvas");
+  // 换成像素动画后用新键名：看过旧视频的人也会再看一次新动画
+  const prologueKey = "boo-word.v6.pixel-prologue";
+  let afterPrologue = null;
+  let stopPrologue = null;
+  function closePrologue() {
+    if (prologue?.open) prologue.close();
+  }
+  function playPrologue(then) {
+    if (!prologue || !prologueCanvas || !window.BOO_PROLOGUE || typeof prologue.showModal !== "function") { then?.(); return; }
+    afterPrologue = then || null;
+    stopPrologue?.();
+    prologue.showModal();
+    document.querySelector("#skip-prologue").focus();
+    try {
+      stopPrologue = window.BOO_PROLOGUE.play({
+        canvas: prologueCanvas,
+        caption: prologue.querySelector(".prologue-caption"),
+        title: prologue.querySelector(".prologue-title"),
+        onDone: closePrologue
+      });
+    } catch { closePrologue(); }
+  }
+  if (prologue && prologueCanvas) {
+    document.querySelector("#skip-prologue").addEventListener("click", closePrologue);
+    prologue.addEventListener("close", () => {
+      stopPrologue?.();
+      stopPrologue = null;
+      try { localStorage.setItem(prologueKey, "seen"); } catch { storageWarning(); }
+      const next = afterPrologue;
+      afterPrologue = null;
+      if (next) next();
+      if (view === "home" && !welcome.open) headingFocus();
+    });
+  }
+
   showSound();
-  openWithMusic();
   home(false);
+  let seenPrologue = false;
+  try { seenPrologue = localStorage.getItem(prologueKey) === "seen"; } catch { storageWarning(); }
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!seenPrologue && !calm) playPrologue(openWithMusic);
+  else openWithMusic();
 })();

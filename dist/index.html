@@ -10,6 +10,7 @@
   <script defer src="./questions.js"></script>
   <script defer src="./audio.js"></script>
   <script defer src="./companions.js"></script>
+  <script defer src="./prologue.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -29,6 +30,14 @@
     <noscript><h1>Boo Word</h1><p>Enable JavaScript to open the library and play.</p></noscript>
   </main>
   <p class="wrap" id="storage-note" role="status"></p>
+  <dialog id="prologue" aria-label="Prologue: The Three Lost Lights">
+    <div class="prologue-stage">
+      <canvas width="256" height="144" role="img" aria-label="Pixel-art story: the winter wind blows out the castle's three lanterns, the princess waits in the Star Tower, and Santa's sleigh carries the little prince, Boo and Lumi to the castle."></canvas>
+      <p class="prologue-title" hidden>The Three <em>Lost Lights</em></p>
+    </div>
+    <p class="prologue-caption" aria-live="polite"></p>
+    <button type="button" class="secondary" id="skip-prologue" autofocus>Skip intro</button>
+  </dialog>
   <dialog id="sound-welcome" aria-labelledby="welcome-title" aria-describedby="welcome-desc">
     <img class="welcome-boo" src="./assets/ghost.webp" alt="" width="72" height="66">
     <p class="eyebrow">Star Tower Castle</p>
